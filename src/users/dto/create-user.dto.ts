@@ -10,6 +10,8 @@ import {
   IsNotEmpty,
   IsOptional,
   MinLength,
+  Matches,
+  IsBoolean,
 } from 'class-validator';
 import { FileDto } from '../../files/dto/file.dto';
 import { RoleDto } from '../../roles/dto/role.dto';
@@ -38,6 +40,26 @@ export class CreateUserDto {
   @ApiProperty({ example: 'Doe', type: String })
   @IsNotEmpty()
   lastName: string | null;
+
+  @ApiPropertyOptional({
+    example: '+14155552222',
+    type: String,
+    description: 'Phone number in E.164 format (+1XXXXXXXXXX)',
+  })
+  @IsOptional()
+  @Matches(/^\+1[0-9]{10}$/, {
+    message: 'Phone number must be in +1XXXXXXXXXX format',
+  })
+  phoneNumber?: string | null;
+
+  @ApiPropertyOptional({
+    example: false,
+    type: Boolean,
+    description: 'Whether the phone number has been verified',
+  })
+  @IsOptional()
+  @IsBoolean()
+  phoneVerified?: boolean;
 
   @ApiPropertyOptional({ type: () => FileDto })
   @IsOptional()

@@ -39,3 +39,6 @@ lerna-debug.log*
 .env
 /ormconfig.json
 .codegpt
+
+# Google AdMob testing module - keep out of git
+/src/gab-test

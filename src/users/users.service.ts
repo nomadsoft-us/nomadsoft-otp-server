@@ -118,6 +118,8 @@ export class UsersService {
       // <creating-property-payload />
       firstName: createUserDto.firstName,
       lastName: createUserDto.lastName,
+      phoneNumber: createUserDto.phoneNumber,
+      phoneVerified: createUserDto.phoneVerified,
       email: email,
       password: password,
       photo: photo,
@@ -272,6 +274,8 @@ export class UsersService {
       // <updating-property-payload />
       firstName: updateUserDto.firstName,
       lastName: updateUserDto.lastName,
+      phoneNumber: updateUserDto.phoneNumber,
+      phoneVerified: updateUserDto.phoneVerified,
       email,
       password,
       photo,

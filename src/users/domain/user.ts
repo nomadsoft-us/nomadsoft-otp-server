@@ -55,6 +55,22 @@ export class User {
   lastName: string | null;
 
   @ApiProperty({
+    type: String,
+    example: '+14155552222',
+    required: false,
+  })
+  @Expose({ groups: ['me', 'admin'] })
+  phoneNumber?: string | null;
+
+  @ApiProperty({
+    type: Boolean,
+    example: false,
+    required: false,
+  })
+  @Expose({ groups: ['me', 'admin'] })
+  phoneVerified?: boolean;
+
+  @ApiProperty({
     type: () => FileType,
   })
   photo?: FileType | null;

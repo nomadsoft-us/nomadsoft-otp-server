@@ -14,13 +14,19 @@ import {
 import { AuthService } from './auth.service';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { AuthEmailLoginDto } from './dto/auth-email-login.dto';
+import { AuthInitiateLoginDto } from './dto/auth-initiate-login.dto';
+import { AuthVerifyLoginDto } from './dto/auth-verify-login.dto';
 import { AuthForgotPasswordDto } from './dto/auth-forgot-password.dto';
 import { AuthConfirmEmailDto } from './dto/auth-confirm-email.dto';
 import { AuthResetPasswordDto } from './dto/auth-reset-password.dto';
 import { AuthUpdateDto } from './dto/auth-update.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { AuthRegisterLoginDto } from './dto/auth-register-login.dto';
+import { AuthSignupInitiateDto } from './dto/auth-signup-initiate.dto';
+import { AuthSignupVerifyDto } from './dto/auth-signup-verify.dto';
 import { LoginResponseDto } from './dto/login-response.dto';
+import { InitiateLoginResponseDto } from './dto/initiate-login-response.dto';
+import { SignupInitiateResponseDto } from './dto/signup-initiate-response.dto';
 import { NullableType } from '../utils/types/nullable.type';
 import { User } from '../users/domain/user';
 import { RefreshResponseDto } from './dto/refresh-response.dto';
@@ -45,10 +51,52 @@ export class AuthController {
     return this.service.validateLogin(loginDto);
   }
 
+  @Post('email/login/initiate')
+  @ApiOkResponse({
+    type: InitiateLoginResponseDto,
+  })
+  @HttpCode(HttpStatus.OK)
+  public initiateLogin(
+    @Body() loginDto: AuthInitiateLoginDto,
+  ): Promise<InitiateLoginResponseDto> {
+    return this.service.initiateLogin(loginDto);
+  }
+
+  @Post('email/login/verify')
+  @ApiOkResponse({
+    type: LoginResponseDto,
+  })
+  @SerializeOptions({
+    groups: ['me'],
+  })
+  @HttpCode(HttpStatus.OK)
+  public verifyLogin(
+    @Body() verifyDto: AuthVerifyLoginDto,
+  ): Promise<LoginResponseDto> {
+    return this.service.verifyLogin(verifyDto);
+  }
+
   @Post('email/register')
   @HttpCode(HttpStatus.NO_CONTENT)
   async register(@Body() createUserDto: AuthRegisterLoginDto): Promise<void> {
     return this.service.register(createUserDto);
+  }
+
+  @Post('email/signup/initiate')
+  @ApiOkResponse({
+    type: SignupInitiateResponseDto,
+  })
+  @HttpCode(HttpStatus.OK)
+  async initiateSignup(
+    @Body() signupDto: AuthSignupInitiateDto,
+  ): Promise<SignupInitiateResponseDto> {
+    return this.service.initiateSignup(signupDto);
+  }
+
+  @Post('email/signup/verify')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async verifySignup(@Body() verifyDto: AuthSignupVerifyDto): Promise<void> {
+    return this.service.verifySignup(verifyDto);
   }
 
   @Post('email/confirm')

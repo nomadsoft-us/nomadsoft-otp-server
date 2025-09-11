@@ -48,6 +48,18 @@ export class UserSchemaClass extends EntityDocumentHelper {
   lastName: string | null;
 
   @Prop({
+    type: String,
+    default: null,
+  })
+  phoneNumber?: string | null;
+
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  phoneVerified?: boolean;
+
+  @Prop({
     type: FileSchemaClass,
   })
   photo?: FileSchemaClass | null;

@@ -40,6 +40,15 @@ export class UsersDocumentRepository implements UserRepository {
       };
     }
 
+    if (filterOptions?.search) {
+      const searchRegex = new RegExp(filterOptions.search, 'i');
+      where.$or = [
+        { firstName: searchRegex },
+        { lastName: searchRegex },
+        { email: searchRegex },
+      ];
+    }
+
     const userObjects = await this.usersModel
       .find(where)
       .sort(

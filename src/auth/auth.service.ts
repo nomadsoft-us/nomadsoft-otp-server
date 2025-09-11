@@ -11,10 +11,16 @@ import { randomStringGenerator } from '@nestjs/common/utils/random-string-genera
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import { AuthEmailLoginDto } from './dto/auth-email-login.dto';
+import { AuthInitiateLoginDto } from './dto/auth-initiate-login.dto';
+import { AuthVerifyLoginDto } from './dto/auth-verify-login.dto';
+import { InitiateLoginResponseDto } from './dto/initiate-login-response.dto';
 import { AuthUpdateDto } from './dto/auth-update.dto';
 import { AuthProvidersEnum } from './auth-providers.enum';
 import { SocialInterface } from '../social/interfaces/social.interface';
 import { AuthRegisterLoginDto } from './dto/auth-register-login.dto';
+import { AuthSignupInitiateDto } from './dto/auth-signup-initiate.dto';
+import { AuthSignupVerifyDto } from './dto/auth-signup-verify.dto';
+import { SignupInitiateResponseDto } from './dto/signup-initiate-response.dto';
 import { NullableType } from '../utils/types/nullable.type';
 import { LoginResponseDto } from './dto/login-response.dto';
 import { ConfigService } from '@nestjs/config';
@@ -28,6 +34,8 @@ import { Session } from '../session/domain/session';
 import { SessionService } from '../session/session.service';
 import { StatusEnum } from '../statuses/statuses.enum';
 import { User } from '../users/domain/user';
+import { OtpService } from '../otp/otp.service';
+import { OtpPurpose } from '../otp/domain/otp';
 
 @Injectable()
 export class AuthService {
@@ -36,6 +44,7 @@ export class AuthService {
     private usersService: UsersService,
     private sessionService: SessionService,
     private mailService: MailService,
+    private otpService: OtpService,
     private configService: ConfigService<AllConfigType>,
   ) {}
 
@@ -83,6 +92,159 @@ export class AuthService {
       });
     }
 
+    const hash = crypto
+      .createHash('sha256')
+      .update(randomStringGenerator())
+      .digest('hex');
+
+    const session = await this.sessionService.create({
+      user,
+      hash,
+    });
+
+    const { token, refreshToken, tokenExpires } = await this.getTokensData({
+      id: user.id,
+      role: user.role,
+      sessionId: session.id,
+      hash,
+    });
+
+    return {
+      refreshToken,
+      token,
+      tokenExpires,
+      user,
+    };
+  }
+
+  async initiateLogin(
+    loginDto: AuthInitiateLoginDto,
+  ): Promise<InitiateLoginResponseDto> {
+    const user = await this.usersService.findByEmail(loginDto.email);
+
+    if (!user) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          email: 'notFound',
+        },
+      });
+    }
+
+    if (user.provider !== AuthProvidersEnum.email) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          email: `needLoginViaProvider:${user.provider}`,
+        },
+      });
+    }
+
+    if (!user.password) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          password: 'incorrectPassword',
+        },
+      });
+    }
+
+    const isValidPassword = await bcrypt.compare(
+      loginDto.password,
+      user.password,
+    );
+
+    if (!isValidPassword) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          password: 'incorrectPassword',
+        },
+      });
+    }
+
+    // Check if user has a phone number for OTP
+    if (!user.phoneNumber) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          phoneNumber: 'phoneNumberRequired',
+        },
+      });
+    }
+
+    // Generate and send OTP
+    const otpResult = await this.otpService.generateAndSendOtp({
+      userId: user.id.toString(),
+      phoneNumber: user.phoneNumber,
+      purpose: OtpPurpose.TWO_FACTOR,
+    });
+
+    if (!otpResult.success) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          otp: 'failedToSendOtp',
+        },
+      });
+    }
+
+    // Create temporary token for OTP verification (10 minutes)
+    const temporaryToken = await this.jwtService.signAsync(
+      {
+        email: user.email,
+        userId: user.id,
+        purpose: 'login-otp-verification',
+      },
+      {
+        secret: this.configService.getOrThrow('auth.secret', { infer: true }),
+        expiresIn: '10m',
+      },
+    );
+
+    const expiresAt = new Date();
+    expiresAt.setMinutes(expiresAt.getMinutes() + 10);
+
+    return {
+      success: true,
+      message: 'OTP sent to your phone number',
+      temporaryToken,
+      expiresAt,
+    };
+  }
+
+  async verifyLogin(verifyDto: AuthVerifyLoginDto): Promise<LoginResponseDto> {
+    // First, we need to get the user info from somewhere
+    // We could get it from the temporary token, but for simplicity,
+    // let's fetch by email again
+    const user = await this.usersService.findByEmail(verifyDto.email);
+
+    if (!user) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          email: 'notFound',
+        },
+      });
+    }
+
+    // Verify the OTP
+    const otpResult = await this.otpService.verifyOtp({
+      userId: user.id.toString(),
+      code: verifyDto.otpCode,
+      purpose: OtpPurpose.TWO_FACTOR,
+    });
+
+    if (!otpResult.success) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          otpCode: 'invalidOtp',
+        },
+      });
+    }
+
+    // Create session and return tokens (same as validateLogin)
     const hash = crypto
       .createHash('sha256')
       .update(randomStringGenerator())
@@ -205,6 +367,114 @@ export class AuthService {
       },
     });
 
+    const hash = await this.jwtService.signAsync(
+      {
+        confirmEmailUserId: user.id,
+      },
+      {
+        secret: this.configService.getOrThrow('auth.confirmEmailSecret', {
+          infer: true,
+        }),
+        expiresIn: this.configService.getOrThrow('auth.confirmEmailExpires', {
+          infer: true,
+        }),
+      },
+    );
+
+    await this.mailService.userSignUp({
+      to: dto.email,
+      data: {
+        hash,
+      },
+    });
+  }
+
+  async initiateSignup(
+    dto: AuthSignupInitiateDto,
+  ): Promise<SignupInitiateResponseDto> {
+    // Check if user already exists
+    const existingUser = await this.usersService.findByEmail(dto.email);
+    if (existingUser) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          email: 'emailAlreadyExists',
+        },
+      });
+    }
+
+    // Generate and send OTP to phone number
+    const otpResult = await this.otpService.generatePhoneVerificationOtp(
+      dto.phoneNumber,
+    );
+
+    if (!otpResult.success) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          phoneNumber: 'failedToSendOtp',
+        },
+      });
+    }
+
+    // Mask phone number for response (show only last 4 digits)
+    const maskedPhone = dto.phoneNumber.replace(
+      /(\+1)(\d{6})(\d{4})/,
+      '$1******$3',
+    );
+
+    return {
+      success: true,
+      message: 'OTP sent to your phone number',
+      expiresAt: otpResult.expiresAt!,
+      phoneNumber: maskedPhone,
+    };
+  }
+
+  async verifySignup(dto: AuthSignupVerifyDto): Promise<void> {
+    // Check if user already exists
+    const existingUser = await this.usersService.findByEmail(dto.email);
+    if (existingUser) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          email: 'emailAlreadyExists',
+        },
+      });
+    }
+
+    // Verify the OTP
+    const otpResult = await this.otpService.verifyPhoneVerificationOtp(
+      dto.phoneNumber,
+      dto.code,
+    );
+
+    if (!otpResult.success) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          code: 'invalidOtp',
+        },
+      });
+    }
+
+    // Create the user account with verified phone
+    const user = await this.usersService.create({
+      email: dto.email,
+      password: dto.password,
+      firstName: dto.firstName,
+      lastName: dto.lastName,
+      phoneNumber: dto.phoneNumber,
+      phoneVerified: true, // Mark phone as verified since OTP was successful
+      role: {
+        id: RoleEnum.user,
+      },
+      status: {
+        id: StatusEnum.inactive, // Still needs email confirmation
+      },
+    });
+
+    // Send email confirmation (same as original register method)
     const hash = await this.jwtService.signAsync(
       {
         confirmEmailUserId: user.id,
