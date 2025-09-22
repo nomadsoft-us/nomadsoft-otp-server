@@ -174,54 +174,93 @@ export class AuthService {
       });
     }
 
-    // Check if user has a phone number for OTP
-    if (!user.phoneNumber) {
-      throw new UnprocessableEntityException({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errors: {
-          phoneNumber: 'phoneNumberRequired',
-        },
+    // Check if user is fully verified or admin
+    const isAdmin = user.role?.id === RoleEnum.admin;
+    const isFullyVerified =
+      user.verificationStep === VerificationStepEnum.FULLY_VERIFIED;
+
+    // Only require OTP for fully verified users or admins
+    if (isFullyVerified || isAdmin) {
+      // Check if user has a phone number for OTP
+      if (!user.phoneNumber) {
+        throw new UnprocessableEntityException({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errors: {
+            phoneNumber: 'phoneNumberRequired',
+          },
+        });
+      }
+
+      // Generate and send OTP
+      const otpResult = await this.otpService.generateAndSendOtp({
+        userId: user.id.toString(),
+        phoneNumber: user.phoneNumber,
+        purpose: OtpPurpose.TWO_FACTOR,
       });
-    }
 
-    // Generate and send OTP
-    const otpResult = await this.otpService.generateAndSendOtp({
-      userId: user.id.toString(),
-      phoneNumber: user.phoneNumber,
-      purpose: OtpPurpose.TWO_FACTOR,
-    });
+      if (!otpResult.success) {
+        throw new UnprocessableEntityException({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errors: {
+            otp: 'failedToSendOtp',
+          },
+        });
+      }
 
-    if (!otpResult.success) {
-      throw new UnprocessableEntityException({
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-        errors: {
-          otp: 'failedToSendOtp',
+      // Create temporary token for OTP verification (10 minutes)
+      const temporaryToken = await this.jwtService.signAsync(
+        {
+          email: user.email,
+          userId: user.id,
+          purpose: 'login-otp-verification',
         },
+        {
+          secret: this.configService.getOrThrow('auth.secret', { infer: true }),
+          expiresIn: '10m',
+        },
+      );
+
+      const expiresAt = new Date();
+      expiresAt.setMinutes(expiresAt.getMinutes() + 10);
+
+      return {
+        success: true,
+        message: 'OTP sent to your phone number',
+        temporaryToken,
+        expiresAt,
+      };
+    } else {
+      // User is not fully verified - just log them in without OTP
+      const hash = crypto
+        .createHash('sha256')
+        .update(randomStringGenerator())
+        .digest('hex');
+
+      const session = await this.sessionService.create({
+        user,
+        hash,
       });
+
+      const { token, refreshToken, tokenExpires } = await this.getTokensData({
+        id: user.id,
+        role: user.role,
+        sessionId: session.id,
+        hash,
+      });
+
+      // Return as LoginResponseDto to skip OTP flow
+      return {
+        success: true,
+        message: 'Login successful - please complete verification',
+        skipOtp: true,
+        loginData: {
+          refreshToken,
+          token,
+          tokenExpires,
+          user,
+        },
+      } as any; // Cast to any to return modified response
     }
-
-    // Create temporary token for OTP verification (10 minutes)
-    const temporaryToken = await this.jwtService.signAsync(
-      {
-        email: user.email,
-        userId: user.id,
-        purpose: 'login-otp-verification',
-      },
-      {
-        secret: this.configService.getOrThrow('auth.secret', { infer: true }),
-        expiresIn: '10m',
-      },
-    );
-
-    const expiresAt = new Date();
-    expiresAt.setMinutes(expiresAt.getMinutes() + 10);
-
-    return {
-      success: true,
-      message: 'OTP sent to your phone number',
-      temporaryToken,
-      expiresAt,
-    };
   }
 
   async verifyLogin(verifyDto: AuthVerifyLoginDto): Promise<LoginResponseDto> {

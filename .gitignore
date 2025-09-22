@@ -44,3 +44,4 @@ lerna-debug.log*
 /src/gab-test
 /test
 /scripts
+.claude/settings.local.json
