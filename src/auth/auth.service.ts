@@ -370,6 +370,8 @@ export class AuthService {
     const user = await this.usersService.create({
       ...dto,
       email: dto.email,
+      firstName: dto.firstName || null,
+      lastName: dto.lastName || null,
       role: {
         id: RoleEnum.user,
       },

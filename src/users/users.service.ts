@@ -117,8 +117,8 @@ export class UsersService {
     return this.usersRepository.create({
       // Do not remove comment below.
       // <creating-property-payload />
-      firstName: createUserDto.firstName,
-      lastName: createUserDto.lastName,
+      firstName: createUserDto.firstName ?? null,
+      lastName: createUserDto.lastName ?? null,
       phoneNumber: createUserDto.phoneNumber,
       phoneVerified: createUserDto.phoneVerified,
       verificationStep:
