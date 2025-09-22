@@ -15,6 +15,7 @@ import { StatusEntity } from '../../../../../statuses/infrastructure/persistence
 import { FileEntity } from '../../../../../files/infrastructure/persistence/relational/entities/file.entity';
 
 import { AuthProvidersEnum } from '../../../../../auth/auth-providers.enum';
+import { VerificationStepEnum } from '../../../../../auth/verification-steps.enum';
 import { EntityRelationalHelper } from '../../../../../utils/relational-entity-helper';
 
 @Entity({
@@ -47,6 +48,12 @@ export class UserEntity extends EntityRelationalHelper {
   @Column({ type: String, nullable: true })
   lastName: string | null;
 
+  @Column({ type: String, nullable: true })
+  phoneNumber?: string | null;
+
+  @Column({ type: Boolean, default: false })
+  phoneVerified?: boolean;
+
   @OneToOne(() => FileEntity, {
     eager: true,
   })
@@ -62,6 +69,25 @@ export class UserEntity extends EntityRelationalHelper {
     eager: true,
   })
   status?: StatusEntity;
+
+  @Column({
+    type: 'enum',
+    enum: VerificationStepEnum,
+    default: VerificationStepEnum.EMAIL_VERIFIED,
+  })
+  verificationStep: VerificationStepEnum;
+
+  @OneToOne(() => FileEntity, {
+    eager: true,
+  })
+  @JoinColumn()
+  idDocument?: FileEntity | null;
+
+  @Column({ type: 'decimal', precision: 5, scale: 2, nullable: true })
+  faceVerificationScore?: number | null;
+
+  @Column({ type: 'int', default: 0 })
+  identityVerificationAttempts: number;
 
   @CreateDateColumn()
   createdAt: Date;

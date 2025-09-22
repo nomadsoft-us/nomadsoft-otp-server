@@ -20,7 +20,14 @@ import { SocialInterface } from '../social/interfaces/social.interface';
 import { AuthRegisterLoginDto } from './dto/auth-register-login.dto';
 import { AuthSignupInitiateDto } from './dto/auth-signup-initiate.dto';
 import { AuthSignupVerifyDto } from './dto/auth-signup-verify.dto';
+import { AuthSignupStep1Dto } from './dto/auth-signup-step1.dto';
+import { AuthPhoneInitiateDto } from './dto/auth-phone-initiate.dto';
+import { AuthPhoneVerifyDto } from './dto/auth-phone-verify.dto';
+import { AuthIdentityVerifyDto } from './dto/auth-identity-verify.dto';
+import { VerificationStatusResponseDto } from './dto/verification-status-response.dto';
+import { IdentityVerificationResponseDto } from './dto/identity-verification-response.dto';
 import { SignupInitiateResponseDto } from './dto/signup-initiate-response.dto';
+import { VerificationStepEnum } from './verification-steps.enum';
 import { NullableType } from '../utils/types/nullable.type';
 import { LoginResponseDto } from './dto/login-response.dto';
 import { ConfigService } from '@nestjs/config';
@@ -36,6 +43,8 @@ import { StatusEnum } from '../statuses/statuses.enum';
 import { User } from '../users/domain/user';
 import { OtpService } from '../otp/otp.service';
 import { OtpPurpose } from '../otp/domain/otp';
+import { IdentityVerificationService } from '../identity-verification/identity-verification.service';
+import { FilesService } from '../files/files.service';
 
 @Injectable()
 export class AuthService {
@@ -45,6 +54,8 @@ export class AuthService {
     private sessionService: SessionService,
     private mailService: MailService,
     private otpService: OtpService,
+    private identityVerificationService: IdentityVerificationService,
+    private filesService: FilesService,
     private configService: ConfigService<AllConfigType>,
   ) {}
 
@@ -389,6 +400,325 @@ export class AuthService {
     });
   }
 
+  // NEW STEP-BASED SIGNUP: Step 1 - Create account with email/password only
+  async signupStep1(dto: AuthSignupStep1Dto): Promise<LoginResponseDto> {
+    // Check if user already exists
+    const existingUser = await this.usersService.findByEmail(dto.email);
+    if (existingUser) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          email: 'emailAlreadyExists',
+        },
+      });
+    }
+
+    // Create the user account immediately with email_verified step
+    const user = await this.usersService.create({
+      email: dto.email,
+      password: dto.password,
+      firstName: null,
+      lastName: null,
+      phoneNumber: null,
+      phoneVerified: false,
+      verificationStep: VerificationStepEnum.EMAIL_VERIFIED,
+      role: {
+        id: RoleEnum.user,
+      },
+      status: {
+        id: StatusEnum.inactive, // Still inactive until fully verified
+      },
+    });
+
+    // Create session and return tokens so user can continue verification
+    const hash = crypto
+      .createHash('sha256')
+      .update(randomStringGenerator())
+      .digest('hex');
+
+    const session = await this.sessionService.create({
+      user,
+      hash,
+    });
+
+    const { token, refreshToken, tokenExpires } = await this.getTokensData({
+      id: user.id,
+      role: user.role,
+      sessionId: session.id,
+      hash,
+    });
+
+    return {
+      refreshToken,
+      token,
+      tokenExpires,
+      user,
+    };
+  }
+
+  // Get current verification status
+  async getVerificationStatus(
+    userJwtPayload: JwtPayloadType,
+  ): Promise<VerificationStatusResponseDto> {
+    const user = await this.usersService.findById(userJwtPayload.id);
+
+    if (!user) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          user: 'userNotFound',
+        },
+      });
+    }
+
+    let nextRoute: string;
+    let message: string;
+    let isFullyVerified = false;
+
+    switch (user.verificationStep) {
+      case VerificationStepEnum.EMAIL_VERIFIED:
+        nextRoute = '/verify-identity';
+        message = 'Please complete identity verification';
+        break;
+      case VerificationStepEnum.IDENTITY_VERIFIED:
+        nextRoute = '/verify-phone';
+        message = 'Please verify your phone number';
+        break;
+      case VerificationStepEnum.FULLY_VERIFIED:
+        nextRoute = '/dashboard';
+        message = 'Account fully verified';
+        isFullyVerified = true;
+        break;
+      default:
+        nextRoute = '/verify-identity';
+        message = 'Please complete identity verification';
+    }
+
+    return {
+      currentStep: user.verificationStep,
+      nextRoute,
+      isFullyVerified,
+      message,
+    };
+  }
+
+  // Phone verification initiate (Step 3)
+  async initiatePhoneVerification(
+    userJwtPayload: JwtPayloadType,
+    dto: AuthPhoneInitiateDto,
+  ): Promise<SignupInitiateResponseDto> {
+    const user = await this.usersService.findById(userJwtPayload.id);
+
+    if (!user) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          user: 'userNotFound',
+        },
+      });
+    }
+
+    // Check if user is at the correct verification step
+    if (user.verificationStep !== VerificationStepEnum.IDENTITY_VERIFIED) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          verification: 'mustCompleteIdentityVerificationFirst',
+        },
+      });
+    }
+
+    // Generate and send OTP to phone number
+    const otpResult = await this.otpService.generatePhoneVerificationOtp(
+      dto.phoneNumber,
+    );
+
+    if (!otpResult.success) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          phoneNumber: 'failedToSendOtp',
+        },
+      });
+    }
+
+    // Mask phone number for response (show only last 4 digits)
+    const maskedPhone = dto.phoneNumber.replace(
+      /(\+1)(\d{6})(\d{4})/,
+      '$1******$3',
+    );
+
+    return {
+      success: true,
+      message: 'OTP sent to your phone number',
+      expiresAt: otpResult.expiresAt!,
+      phoneNumber: maskedPhone,
+    };
+  }
+
+  // Phone verification verify (Step 3)
+  async verifyPhoneVerification(
+    userJwtPayload: JwtPayloadType,
+    dto: AuthPhoneVerifyDto,
+  ): Promise<void> {
+    const user = await this.usersService.findById(userJwtPayload.id);
+
+    if (!user) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          user: 'userNotFound',
+        },
+      });
+    }
+
+    // Check if user is at the correct verification step
+    if (user.verificationStep !== VerificationStepEnum.IDENTITY_VERIFIED) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          verification: 'mustCompleteIdentityVerificationFirst',
+        },
+      });
+    }
+
+    // Verify the OTP
+    const otpResult = await this.otpService.verifyPhoneVerificationOtp(
+      dto.phoneNumber,
+      dto.code,
+    );
+
+    if (!otpResult.success) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          code: 'invalidOtp',
+        },
+      });
+    }
+
+    // Update user with phone number and mark as fully verified
+    await this.usersService.update(user.id, {
+      phoneNumber: dto.phoneNumber,
+      phoneVerified: true,
+      verificationStep: VerificationStepEnum.FULLY_VERIFIED,
+      status: {
+        id: StatusEnum.active, // Now fully active
+      },
+    });
+  }
+
+  // Identity verification (Step 2)
+  async verifyIdentity(
+    userJwtPayload: JwtPayloadType,
+    verifyDto: AuthIdentityVerifyDto,
+  ): Promise<IdentityVerificationResponseDto> {
+    const user = await this.usersService.findById(userJwtPayload.id);
+
+    if (!user) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          user: 'userNotFound',
+        },
+      });
+    }
+
+    // Check if user is at the correct verification step
+    if (user.verificationStep !== VerificationStepEnum.EMAIL_VERIFIED) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          verification: 'invalidVerificationStep',
+        },
+      });
+    }
+
+    // Track verification attempts
+    const currentAttempts = user.identityVerificationAttempts || 0;
+    if (currentAttempts >= 3) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          verification: 'maxAttemptsReached',
+        },
+      });
+    }
+
+    try {
+      // Verify identity using our service with FileEntity IDs
+      const verificationResult =
+        await this.identityVerificationService.verifyIdentity(
+          verifyDto.idDocumentId,
+          verifyDto.selfieId,
+        );
+
+      // Increment attempts
+      await this.usersService.update(user.id, {
+        identityVerificationAttempts: currentAttempts + 1,
+      });
+
+      if (!verificationResult.approved) {
+        return {
+          success: false,
+          message: verificationResult.reason,
+          similarity: verificationResult.similarity,
+        };
+      }
+
+      // Retrieve file entities to store references
+      const idDocumentFile = await this.filesService.findById(
+        verifyDto.idDocumentId,
+      );
+      const selfiePhotoFile = await this.filesService.findById(
+        verifyDto.selfieId,
+      );
+
+      if (!idDocumentFile || !selfiePhotoFile) {
+        throw new UnprocessableEntityException({
+          status: HttpStatus.UNPROCESSABLE_ENTITY,
+          errors: {
+            files: 'filesNotFound',
+          },
+        });
+      }
+
+      // Update user with extracted data and verification completion
+      await this.usersService.update(user.id, {
+        firstName: verificationResult.extractedData?.firstName || null,
+        lastName: verificationResult.extractedData?.lastName || null,
+        photo: selfiePhotoFile, // Selfie becomes user avatar
+        idDocument: idDocumentFile, // Store ID document reference
+        faceVerificationScore: verificationResult.similarity,
+        verificationStep: VerificationStepEnum.IDENTITY_VERIFIED,
+      });
+
+      return {
+        success: true,
+        message: 'Identity verification successful',
+        similarity: verificationResult.similarity,
+        extractedFirstName:
+          verificationResult.extractedData?.firstName || undefined,
+        extractedLastName:
+          verificationResult.extractedData?.lastName || undefined,
+        newVerificationStep: VerificationStepEnum.IDENTITY_VERIFIED,
+      };
+    } catch (error: any) {
+      // Increment attempts even on error
+      await this.usersService.update(user.id, {
+        identityVerificationAttempts: currentAttempts + 1,
+      });
+
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          verification: `identityVerificationFailed: ${error.message}`,
+        },
+      });
+    }
+  }
+
+  // OLD SIGNUP METHODS - Keep for backward compatibility
   async initiateSignup(
     dto: AuthSignupInitiateDto,
   ): Promise<SignupInitiateResponseDto> {

@@ -30,7 +30,7 @@ import { MongooseConfigService } from './database/mongoose-config.service';
 import { DatabaseConfig } from './database/config/database-config.type';
 import { SmsModule } from './sms/sms.module';
 import { OtpModule } from './otp/otp.module';
-import { GabTestModule } from './gab-test/gab-test.module';
+import { IdentityVerificationModule } from './identity-verification/identity-verification.module';
 
 // <database-block>
 const infrastructureDatabaseModule = (databaseConfig() as DatabaseConfig)
@@ -99,7 +99,7 @@ const infrastructureDatabaseModule = (databaseConfig() as DatabaseConfig)
     HomeModule,
     SmsModule,
     OtpModule,
-    GabTestModule,
+    IdentityVerificationModule,
   ],
 })
 export class AppModule {}

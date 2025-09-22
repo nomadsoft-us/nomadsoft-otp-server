@@ -2,6 +2,7 @@ import { Exclude, Expose } from 'class-transformer';
 import { FileType } from '../../files/domain/file';
 import { Role } from '../../roles/domain/role';
 import { Status } from '../../statuses/domain/status';
+import { VerificationStepEnum } from '../../auth/verification-steps.enum';
 import { ApiProperty } from '@nestjs/swagger';
 import databaseConfig from '../../database/config/database.config';
 import { DatabaseConfig } from '../../database/config/database-config.type';
@@ -84,6 +85,36 @@ export class User {
     type: () => Status,
   })
   status?: Status;
+
+  @ApiProperty({
+    type: String,
+    enum: Object.values(VerificationStepEnum),
+    example: VerificationStepEnum.EMAIL_VERIFIED,
+  })
+  @Expose({ groups: ['me', 'admin'] })
+  verificationStep: VerificationStepEnum;
+
+  @ApiProperty({
+    type: () => FileType,
+    required: false,
+  })
+  @Expose({ groups: ['admin'] })
+  idDocument?: FileType | null;
+
+  @ApiProperty({
+    type: Number,
+    required: false,
+    example: 98.5,
+  })
+  @Expose({ groups: ['admin'] })
+  faceVerificationScore?: number | null;
+
+  @ApiProperty({
+    type: Number,
+    example: 0,
+  })
+  @Expose({ groups: ['admin'] })
+  identityVerificationAttempts: number;
 
   @ApiProperty()
   createdAt: Date;
