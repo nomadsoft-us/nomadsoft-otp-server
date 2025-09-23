@@ -16,6 +16,11 @@ import { FilesService } from '../files/files.service';
 export interface ExtractedIDData {
   firstName: string | null;
   lastName: string | null;
+  dateOfBirth: string | null;
+  documentNumber: string | null;
+  expirationDate: string | null;
+  mrzCode: string | null;
+  stateOfIssue: string | null;
   confidence: {
     firstName: number | null;
     lastName: number | null;
@@ -115,6 +120,34 @@ export class IdentityVerificationService {
           similarity: faceComparison.similarity,
           extractedData,
           reason: 'Could not extract first name and last name from ID document',
+        };
+      } else if (!extractedData.expirationDate) {
+        return {
+          approved: false,
+          similarity: faceComparison.similarity,
+          extractedData,
+          reason: 'Could not find Expiration Date',
+        };
+      } else if (!extractedData.dateOfBirth) {
+        return {
+          approved: false,
+          similarity: faceComparison.similarity,
+          extractedData,
+          reason: 'Could not find Date of Birth',
+        };
+      } else if (!extractedData.documentNumber) {
+        return {
+          approved: false,
+          similarity: faceComparison.similarity,
+          extractedData,
+          reason: 'Could not find Document Number',
+        };
+      } else if (!extractedData.mrzCode && !extractedData.stateOfIssue) {
+        return {
+          approved: false,
+          similarity: faceComparison.similarity,
+          extractedData,
+          reason: 'Must be a US Drivers License or Passport',
         };
       }
 
@@ -239,10 +272,20 @@ export class IdentityVerificationService {
       // Extract first name and last name
       const firstName = this.findField(response, 'FIRST_NAME');
       const lastName = this.findField(response, 'LAST_NAME');
+      const dateOfBirth = this.findField(response, 'DATE_OF_BIRTH');
+      const documentNumber = this.findField(response, 'DOCUMENT_NUMBER');
+      const expirationDate = this.findField(response, 'EXPIRATION_DATE');
+      const stateOfIssue = this.findField(response, 'STATE_NAME');
+      const mrzCode = this.findField(response, 'MRZ_CODE');
 
       return {
         firstName: this.toTitleCase(firstName.value),
         lastName: this.toTitleCase(lastName.value),
+        dateOfBirth: dateOfBirth.value,
+        documentNumber: documentNumber.value,
+        expirationDate: expirationDate.value,
+        mrzCode: mrzCode.value,
+        stateOfIssue: stateOfIssue.value,
         confidence: {
           firstName: firstName.confidence,
           lastName: lastName.confidence,

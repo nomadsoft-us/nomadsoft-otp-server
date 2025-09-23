@@ -559,6 +559,16 @@ export class AuthService {
       });
     }
 
+    // Check if user is already fully verified
+    if (user.verificationStep === VerificationStepEnum.FULLY_VERIFIED) {
+      throw new UnprocessableEntityException({
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        errors: {
+          verification: 'alreadyFullyVerified',
+        },
+      });
+    }
+
     // Check if user is at the correct verification step
     if (user.verificationStep !== VerificationStepEnum.IDENTITY_VERIFIED) {
       throw new UnprocessableEntityException({
