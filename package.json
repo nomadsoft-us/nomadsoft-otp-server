@@ -32,6 +32,7 @@
     "seed:run:document": "ts-node -r tsconfig-paths/register ./src/database/seeds/document/run-seed.ts",
     "prebuild": "rimraf dist",
     "build": "nest build",
+    "rebuild": "npx tsc --noEmit && npm run lint -- --fix && npm run build && npm run start",
     "build:restart": "npm run lint -- --fix && pm2 stop nomadsoft-otp && npm run build && pm2 start nomadsoft-otp && pm2 logs",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
@@ -51,7 +52,9 @@
     "release": "release-it"
   },
   "dependencies": {
+    "@aws-sdk/client-rekognition": "^3.894.0",
     "@aws-sdk/client-s3": "3.864.0",
+    "@aws-sdk/client-textract": "^3.894.0",
     "@aws-sdk/s3-request-presigner": "3.864.0",
     "@nestjs/common": "11.1.6",
     "@nestjs/config": "4.0.2",

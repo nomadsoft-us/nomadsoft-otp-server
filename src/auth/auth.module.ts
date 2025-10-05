@@ -10,12 +10,16 @@ import { MailModule } from '../mail/mail.module';
 import { SessionModule } from '../session/session.module';
 import { UsersModule } from '../users/users.module';
 import { OtpModule } from '../otp/otp.module';
+import { IdentityVerificationModule } from '../identity-verification/identity-verification.module';
+import { FilesModule } from '../files/files.module';
 
 @Module({
   imports: [
     UsersModule,
     SessionModule,
     OtpModule,
+    IdentityVerificationModule,
+    FilesModule,
     PassportModule,
     MailModule,
     JwtModule.register({}),

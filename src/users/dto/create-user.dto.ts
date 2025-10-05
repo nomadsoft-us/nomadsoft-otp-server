@@ -16,6 +16,7 @@ import {
 import { FileDto } from '../../files/dto/file.dto';
 import { RoleDto } from '../../roles/dto/role.dto';
 import { StatusDto } from '../../statuses/dto/status.dto';
+import { VerificationStepEnum } from '../../auth/verification-steps.enum';
 import { lowerCaseTransformer } from '../../utils/transformers/lower-case.transformer';
 
 export class CreateUserDto {
@@ -33,13 +34,13 @@ export class CreateUserDto {
 
   socialId?: string | null;
 
-  @ApiProperty({ example: 'John', type: String })
-  @IsNotEmpty()
-  firstName: string | null;
+  @ApiPropertyOptional({ example: 'John', type: String })
+  @IsOptional()
+  firstName?: string | null;
 
-  @ApiProperty({ example: 'Doe', type: String })
-  @IsNotEmpty()
-  lastName: string | null;
+  @ApiPropertyOptional({ example: 'Doe', type: String })
+  @IsOptional()
+  lastName?: string | null;
 
   @ApiPropertyOptional({
     example: '+14155552222',
@@ -74,4 +75,29 @@ export class CreateUserDto {
   @IsOptional()
   @Type(() => StatusDto)
   status?: StatusDto;
+
+  @ApiPropertyOptional({
+    enum: Object.values(VerificationStepEnum),
+    example: VerificationStepEnum.EMAIL_VERIFIED,
+  })
+  @IsOptional()
+  verificationStep?: VerificationStepEnum;
+
+  @ApiPropertyOptional({ type: () => FileDto })
+  @IsOptional()
+  idDocument?: FileDto | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    example: 98.5,
+  })
+  @IsOptional()
+  faceVerificationScore?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    example: 0,
+  })
+  @IsOptional()
+  identityVerificationAttempts?: number;
 }

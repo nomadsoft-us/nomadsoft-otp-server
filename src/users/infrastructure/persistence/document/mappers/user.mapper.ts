@@ -19,10 +19,21 @@ export class UserMapper {
     domainEntity.lastName = raw.lastName;
     domainEntity.phoneNumber = raw.phoneNumber;
     domainEntity.phoneVerified = raw.phoneVerified;
+    domainEntity.verificationStep = raw.verificationStep;
+    domainEntity.faceVerificationScore = raw.faceVerificationScore;
+    domainEntity.identityVerificationAttempts =
+      raw.identityVerificationAttempts;
+
     if (raw.photo) {
       domainEntity.photo = FileMapper.toDomain(raw.photo);
     } else if (raw.photo === null) {
       domainEntity.photo = null;
+    }
+
+    if (raw.idDocument) {
+      domainEntity.idDocument = FileMapper.toDomain(raw.idDocument);
+    } else if (raw.idDocument === null) {
+      domainEntity.idDocument = null;
     }
 
     if (raw.role) {
@@ -58,6 +69,14 @@ export class UserMapper {
       photo.path = domainEntity.photo.path;
     }
 
+    let idDocument: FileSchemaClass | undefined = undefined;
+
+    if (domainEntity.idDocument) {
+      idDocument = new FileSchemaClass();
+      idDocument._id = domainEntity.idDocument.id;
+      idDocument.path = domainEntity.idDocument.path;
+    }
+
     let status: StatusSchema | undefined = undefined;
 
     if (domainEntity.status) {
@@ -77,7 +96,13 @@ export class UserMapper {
     persistenceSchema.lastName = domainEntity.lastName;
     persistenceSchema.phoneNumber = domainEntity.phoneNumber;
     persistenceSchema.phoneVerified = domainEntity.phoneVerified;
+    persistenceSchema.verificationStep = domainEntity.verificationStep;
+    persistenceSchema.faceVerificationScore =
+      domainEntity.faceVerificationScore;
+    persistenceSchema.identityVerificationAttempts =
+      domainEntity.identityVerificationAttempts;
     persistenceSchema.photo = photo;
+    persistenceSchema.idDocument = idDocument;
     persistenceSchema.role = role;
     persistenceSchema.status = status;
     persistenceSchema.createdAt = domainEntity.createdAt;

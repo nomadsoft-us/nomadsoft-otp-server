@@ -1,11 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsEmail,
-  IsNotEmpty,
-  MinLength,
-  IsOptional,
-  Matches,
-} from 'class-validator';
+import { IsEmail, MinLength, IsOptional, Matches } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { lowerCaseTransformer } from '../../utils/transformers/lower-case.transformer';
 
@@ -19,13 +13,13 @@ export class AuthRegisterLoginDto {
   @MinLength(6)
   password: string;
 
-  @ApiProperty({ example: 'John' })
-  @IsNotEmpty()
-  firstName: string;
+  @ApiPropertyOptional({ example: 'John' })
+  @IsOptional()
+  firstName?: string;
 
-  @ApiProperty({ example: 'Doe' })
-  @IsNotEmpty()
-  lastName: string;
+  @ApiPropertyOptional({ example: 'Doe' })
+  @IsOptional()
+  lastName?: string;
 
   @ApiPropertyOptional({
     example: '+14155552222',

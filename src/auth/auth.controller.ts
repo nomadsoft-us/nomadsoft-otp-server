@@ -21,9 +21,20 @@ import { AuthConfirmEmailDto } from './dto/auth-confirm-email.dto';
 import { AuthResetPasswordDto } from './dto/auth-reset-password.dto';
 import { AuthUpdateDto } from './dto/auth-update.dto';
 import { AuthGuard } from '@nestjs/passport';
+import {
+  VerificationStepGuard,
+  RequireVerificationStep,
+} from './guards/verification-step.guard';
+import { VerificationStepEnum } from './verification-steps.enum';
 import { AuthRegisterLoginDto } from './dto/auth-register-login.dto';
 import { AuthSignupInitiateDto } from './dto/auth-signup-initiate.dto';
 import { AuthSignupVerifyDto } from './dto/auth-signup-verify.dto';
+import { AuthSignupStep1Dto } from './dto/auth-signup-step1.dto';
+import { AuthPhoneInitiateDto } from './dto/auth-phone-initiate.dto';
+import { AuthPhoneVerifyDto } from './dto/auth-phone-verify.dto';
+import { AuthIdentityVerifyDto } from './dto/auth-identity-verify.dto';
+import { VerificationStatusResponseDto } from './dto/verification-status-response.dto';
+import { IdentityVerificationResponseDto } from './dto/identity-verification-response.dto';
 import { LoginResponseDto } from './dto/login-response.dto';
 import { InitiateLoginResponseDto } from './dto/initiate-login-response.dto';
 import { SignupInitiateResponseDto } from './dto/signup-initiate-response.dto';
@@ -97,6 +108,77 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async verifySignup(@Body() verifyDto: AuthSignupVerifyDto): Promise<void> {
     return this.service.verifySignup(verifyDto);
+  }
+
+  // NEW STEP-BASED SIGNUP ENDPOINTS
+
+  @Post('signup/step1')
+  @ApiOkResponse({
+    type: LoginResponseDto,
+  })
+  @SerializeOptions({
+    groups: ['me'],
+  })
+  @HttpCode(HttpStatus.OK)
+  async signupStep1(
+    @Body() signupDto: AuthSignupStep1Dto,
+  ): Promise<LoginResponseDto> {
+    return this.service.signupStep1(signupDto);
+  }
+
+  @ApiBearerAuth()
+  @Get('verification/status')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiOkResponse({
+    type: VerificationStatusResponseDto,
+  })
+  @HttpCode(HttpStatus.OK)
+  async getVerificationStatus(
+    @Request() request,
+  ): Promise<VerificationStatusResponseDto> {
+    return this.service.getVerificationStatus(request.user);
+  }
+
+  @ApiBearerAuth()
+  @Post('phone/initiate')
+  @UseGuards(AuthGuard('jwt'), VerificationStepGuard)
+  @RequireVerificationStep(VerificationStepEnum.IDENTITY_VERIFIED)
+  @ApiOkResponse({
+    type: SignupInitiateResponseDto,
+  })
+  @HttpCode(HttpStatus.OK)
+  async initiatePhoneVerification(
+    @Request() request,
+    @Body() phoneDto: AuthPhoneInitiateDto,
+  ): Promise<SignupInitiateResponseDto> {
+    return this.service.initiatePhoneVerification(request.user, phoneDto);
+  }
+
+  @ApiBearerAuth()
+  @Post('phone/verify')
+  @UseGuards(AuthGuard('jwt'), VerificationStepGuard)
+  @RequireVerificationStep(VerificationStepEnum.IDENTITY_VERIFIED)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async verifyPhoneVerification(
+    @Request() request,
+    @Body() verifyDto: AuthPhoneVerifyDto,
+  ): Promise<void> {
+    return this.service.verifyPhoneVerification(request.user, verifyDto);
+  }
+
+  @ApiBearerAuth()
+  @Post('identity/verify')
+  @UseGuards(AuthGuard('jwt'), VerificationStepGuard)
+  @RequireVerificationStep(VerificationStepEnum.EMAIL_VERIFIED)
+  @ApiOkResponse({
+    type: IdentityVerificationResponseDto,
+  })
+  @HttpCode(HttpStatus.OK)
+  async verifyIdentity(
+    @Request() request,
+    @Body() verifyDto: AuthIdentityVerifyDto,
+  ): Promise<IdentityVerificationResponseDto> {
+    return this.service.verifyIdentity(request.user, verifyDto);
   }
 
   @Post('email/confirm')

@@ -1,2 +1,0 @@
-- Always run "npm run lint -- --fix" before "npm run build"
-- Before you edit any file, you READ THE ENTIRE FILE. You DO NOT edit a file you have not first read in full. You do NOT search for strings within a file then edit that file. Ever.

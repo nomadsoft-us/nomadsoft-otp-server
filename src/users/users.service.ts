@@ -10,6 +10,7 @@ import { UserRepository } from './infrastructure/persistence/user.repository';
 import { User } from './domain/user';
 import bcrypt from 'bcryptjs';
 import { AuthProvidersEnum } from '../auth/auth-providers.enum';
+import { VerificationStepEnum } from '../auth/verification-steps.enum';
 import { FilesService } from '../files/files.service';
 import { RoleEnum } from '../roles/roles.enum';
 import { StatusEnum } from '../statuses/statuses.enum';
@@ -116,10 +117,16 @@ export class UsersService {
     return this.usersRepository.create({
       // Do not remove comment below.
       // <creating-property-payload />
-      firstName: createUserDto.firstName,
-      lastName: createUserDto.lastName,
+      firstName: createUserDto.firstName ?? null,
+      lastName: createUserDto.lastName ?? null,
       phoneNumber: createUserDto.phoneNumber,
       phoneVerified: createUserDto.phoneVerified,
+      verificationStep:
+        createUserDto.verificationStep || VerificationStepEnum.EMAIL_VERIFIED,
+      idDocument: createUserDto.idDocument,
+      faceVerificationScore: createUserDto.faceVerificationScore,
+      identityVerificationAttempts:
+        createUserDto.identityVerificationAttempts ?? 0,
       email: email,
       password: password,
       photo: photo,
@@ -276,6 +283,10 @@ export class UsersService {
       lastName: updateUserDto.lastName,
       phoneNumber: updateUserDto.phoneNumber,
       phoneVerified: updateUserDto.phoneVerified,
+      verificationStep: updateUserDto.verificationStep,
+      idDocument: updateUserDto.idDocument,
+      faceVerificationScore: updateUserDto.faceVerificationScore,
+      identityVerificationAttempts: updateUserDto.identityVerificationAttempts,
       email,
       password,
       photo,

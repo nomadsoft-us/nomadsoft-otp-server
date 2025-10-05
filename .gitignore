@@ -42,3 +42,6 @@ lerna-debug.log*
 
 # Google AdMob testing module - keep out of git
 /src/gab-test
+/test
+/scripts
+.claude/settings.local.json
